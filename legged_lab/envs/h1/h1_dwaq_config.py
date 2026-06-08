@@ -160,6 +160,10 @@ class H1DwaqEnvCfg(G1DwaqEnvCfg):
             ".*_shoulder.*",
             ".*_elbow.*",
         ]
+        # 根因修复: 10% 的 env 从"静止默认姿态 + 零命令"复位, 把部署/play 冷启动那帧
+        # (历史铺满静止默认帧) 喂进训练分布 —— 否则 reset 总是随机化, 策略永远见不到那个
+        # 会触发 hip_yaw 爆发的 OOD 观测, 只靠 in-distribution 的动作 L2 难以压住分布外外推。
+        self.robot.cold_start_reset_probability = 0.1
         self.domain_rand.events.reset_robot_joints.params["asset_cfg"] = SceneEntityCfg(
             "robot", joint_names=self.robot.controlled_joint_names
         )

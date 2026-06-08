@@ -78,6 +78,15 @@ class H1DwaqJitSim:
         self.def_lab = DEFAULT_DOF_MJ[self.mj2lab]
         self.ctrl_lab = [lab[n] for n in CONTROLLED]
 
+        # 部署侧安全网 (解耦兜底): 把 PD 目标钳到 MJCF 关节硬限位。无论策略输出多离谱
+        # (例如冷启动 hip_yaw ~33 -> 目标 8.36 rad), 下发到 PD 的目标都不出限位。
+        jr = self.model.jnt_range  # (njnt, 2)
+        jid = [mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT, n) for n in MUJOCO_DOF_NAMES]
+        missing = [n for n, i in zip(MUJOCO_DOF_NAMES, jid) if i < 0]
+        assert not missing, f"joint(s) not found in MuJoCo model, cannot build clamp limits: {missing}"
+        self.qpos_lo = np.array([jr[i, 0] for i in jid], dtype=np.float32)
+        self.qpos_hi = np.array([jr[i, 1] for i in jid], dtype=np.float32)
+
         self.data.qpos[:3] = [0, 0, 1.05]
         self.data.qpos[3:7] = [1, 0, 0, 0]
         self.data.qpos[7:26] = DEFAULT_DOF_MJ
@@ -110,6 +119,8 @@ class H1DwaqJitSim:
         tgt = self.def_lab.copy()
         tgt[self.ctrl_lab] = tgt[self.ctrl_lab] + self.action * ASCALE * ramp
         self.tgt_mj = tgt[self.lab2mj]
+        # 安全网: PD 目标钳到关节硬限位 (无论 ramp / 策略输出如何, 都不会顶穿限位)
+        self.tgt_mj = np.clip(self.tgt_mj, self.qpos_lo, self.qpos_hi)
         self.step_i += 1
         return float(np.abs(self.action * ASCALE * ramp).max()), ramp
 

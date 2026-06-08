@@ -451,6 +451,27 @@ class G1DwaqEnv(VecEnv):
         # Fill with zeros to avoid using stale data
         self.prev_critic_obs[env_ids] = 0.0
 
+        # 根因修复: 让一部分 env 从"静止默认姿态 + 零命令"复位, 使部署/play 冷启动那帧
+        # (dwaq 历史会用复位后第一帧铺满) 进入训练分布。reset_robot_joints 事件会随机化关节/
+        # 速度, 所以正常复位永远见不到那个触发 hip_yaw 爆发的 OOD 观测; 这里覆盖该子集为静止
+        # 默认态, 让 dof_pos_limits + hip_yaw_action_l2 直接在该观测上施加梯度。
+        cold_start_prob = getattr(self.cfg.robot, "cold_start_reset_probability", 0.0)
+        if cold_start_prob > 0.0 and len(env_ids) > 0:
+            cs_mask = torch.rand(len(env_ids), device=self.device) < cold_start_prob
+            cs_ids = env_ids[cs_mask]
+            if cs_ids.numel() > 0:
+                default_q = self.robot.data.default_joint_pos[cs_ids]
+                # 关节位置=默认、关节速度=0 (write_joint_state_to_sim 即 reset 事件内部所用 API)
+                self.robot.write_joint_state_to_sim(default_q, torch.zeros_like(default_q), env_ids=cs_ids)
+                # 底座线/角速度清零 (保留复位时的位姿, 只去掉随机推力), 与部署起步一致
+                self.robot.write_root_velocity_to_sim(
+                    torch.zeros((cs_ids.numel(), 6), device=self.device), env_ids=cs_ids
+                )
+                # 命令清零 -> 与部署冷启动 (站立、command=0) 一致。直接写底层 buffer
+                # (与命令生成器内部 standing 清零方式一致), 避免经只读 property 失效。
+                if hasattr(self.command_generator, "vel_command_b"):
+                    self.command_generator.vel_command_b[cs_ids] = 0.0
+
         if self._fixed_joint_ids.numel() > 0:
             # Preserve current controlled joints while forcing fixed joints to default targets.
             reset_targets = self.robot.data.joint_pos.clone()

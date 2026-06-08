@@ -92,6 +92,10 @@ class RobotCfg:
     controlled_joint_names: list | None = None
     # Optional fixed joints that should be held at default joint positions.
     fixed_joint_names: list | None = None
+    # Fraction of reset envs that start from a static default pose + zero command, so the
+    # deploy/play cold-start observation (history tiled from one static default frame) is
+    # in the training distribution. 0.0 disables it.
+    cold_start_reset_probability: float = 0.0
     terminate_contacts_body_names: list = []
     termination_contact_force_threshold: float = 10.0
     # Reset on excessive tilt. Set < 0 to disable this criterion.
