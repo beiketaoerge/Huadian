@@ -184,13 +184,17 @@ class H1DwaqEnvCfg(G1DwaqEnvCfg):
         self.commands.target_point.stair_friendly_sampling_enable = True
         self.commands.target_point.stair_target_distance_range = (1.0, 2.5)
         self.commands.target_point.stair_target_lateral_range = (-0.4, 0.4)
-        self.commands.target_point.yaw_only_probability = 0.2
-        self.commands.target_point.arc_turn_probability = 0.3
-        self.commands.target_point.yaw_only_ang_vel_z = (-0.8, 0.8)
-        self.commands.target_point.yaw_only_min_abs_ang_vel_z = 0.25
+        # Turning curriculum — scaled to hip_yaw physical capability (±0.43 rad).
+        # hip_yaw achieves ~0.4-0.5 rad/s peak yaw rate; commanding 0.8 forces
+        # the policy to build an unreachable-target head.  Cap at 0.5 and reduce
+        # the proportion so the majority of training goes to forward stair climbing.
+        self.commands.target_point.yaw_only_probability = 0.1
+        self.commands.target_point.arc_turn_probability = 0.15
+        self.commands.target_point.yaw_only_ang_vel_z = (-0.5, 0.5)
+        self.commands.target_point.yaw_only_min_abs_ang_vel_z = 0.2
         self.commands.target_point.arc_turn_lin_vel_x = (0.1, 0.5)
-        self.commands.target_point.arc_turn_ang_vel_z = (-0.8, 0.8)
-        self.commands.target_point.arc_turn_min_abs_ang_vel_z = 0.2
+        self.commands.target_point.arc_turn_ang_vel_z = (-0.5, 0.5)
+        self.commands.target_point.arc_turn_min_abs_ang_vel_z = 0.15
         self.commands.ranges.lin_vel_x = (0.0, self.commands.ranges.lin_vel_x[1])
         self.commands.ranges.lin_vel_y = (0.0, 0.0)
 

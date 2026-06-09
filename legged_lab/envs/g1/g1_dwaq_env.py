@@ -261,9 +261,14 @@ class G1DwaqEnv(VecEnv):
         full_targets = default_joint_pos.clone()
         controlled_targets = controlled_actions * self.action_scale + default_joint_pos[:, self._controlled_joint_ids]
         full_targets[:, self._controlled_joint_ids] = controlled_targets
-        # Fixed joints are always held at default position.
         if self._fixed_joint_ids.numel() > 0:
             full_targets[:, self._fixed_joint_ids] = default_joint_pos[:, self._fixed_joint_ids]
+        # Clamp PD targets to joint limits so the policy receives zero gradient for
+        # out-of-range actions — prevents learning high-gain heads on narrow-range
+        # joints (e.g. hip_yaw ±0.43) where the physics engine would silently
+        # saturate the joint and hide the cost of extreme commands.
+        limits = self.robot.data.soft_joint_pos_limits
+        full_targets = torch.clamp(full_targets, limits[:, :, 0], limits[:, :, 1])
         return full_targets
 
     def compute_current_observations(self):
